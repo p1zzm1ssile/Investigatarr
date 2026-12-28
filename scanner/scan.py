@@ -83,6 +83,12 @@ def read_cfg(path):
 
 # ---------------------------------------------------------------- checks
 
+# Latest patch on each Unraid release line that still gets fixes. Update this
+# when Unraid ships a release (https://unraid.net/blog/releases).
+UNRAID_RELEASES_CHECKED = "2026-12-28"
+UNRAID_LATEST = {(7, 4): (7, 4, 1), (7, 3): (7, 3, 6), (7, 2): (7, 2, 9)}
+
+
 def check_version():
     text = read(hp("etc/unraid-version"))
     if not text:
@@ -93,15 +99,30 @@ def check_version():
     m = re.search(r'version="?([0-9][^"\s]*)', text)
     ver = m.group(1) if m else text.strip()
     nums = [int(x) for x in re.findall(r"\d+", ver)[:3]] + [0, 0, 0]
-    major, minor = nums[0], nums[1]
-    if (major, minor) < (6, 12):
+    major, minor, patch = nums[0], nums[1], nums[2]
+    line = (major, minor)
+    newest_line = max(UNRAID_LATEST)
+    newest = "%d.%d.%d" % UNRAID_LATEST[newest_line]
+    oldest_line = min(UNRAID_LATEST)
+    upgrade = "Update via Tools > Update OS to %s (latest as of %s)." % (newest, UNRAID_RELEASES_CHECKED)
+    if major < 7:
         add("os.version", "high", "Unraid %s is out of support" % ver,
-            "Releases before 6.12 no longer receive security fixes.",
-            "Update via Tools > Update OS.")
-    elif major == 6:
-        add("os.version", "low", "Unraid %s is an older release line" % ver,
-            "Unraid 7.x is the current release line.",
-            "Plan an upgrade to the latest 7.x release.")
+            "Unraid 6.x no longer receives security fixes; 6.12 has had no release since 2024.",
+            upgrade)
+    elif line < oldest_line:
+        add("os.version", "medium", "Unraid %s is an unsupported release line" % ver,
+            "Only %s receive security fixes." % ", ".join(
+                "%d.%d" % l for l in sorted(UNRAID_LATEST, reverse=True)),
+            upgrade)
+    elif line in UNRAID_LATEST and (major, minor, patch) < UNRAID_LATEST[line]:
+        latest = "%d.%d.%d" % UNRAID_LATEST[line]
+        add("os.version", "medium", "Unraid %s is missing security updates" % ver,
+            "%s is the latest release on the %d.%d line and fixes known CVEs." % (latest, major, minor),
+            "Update via Tools > Update OS to %s or later." % latest)
+    elif line == oldest_line and line < newest_line:
+        add("os.version", "low", "Unraid %s is on the oldest supported release line" % ver,
+            "%d.%d only gets targeted fixes. %s has the newest kernel and package fixes." % (major, minor, newest),
+            upgrade)
     return ver
 
 
